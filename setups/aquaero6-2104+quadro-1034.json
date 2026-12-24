@@ -1,0 +1,33 @@
+{
+  "aquabus": [
+    {
+      "from": 1,
+      "said": "yes",
+      "to": 0
+    }
+  ],
+  "collector": "0.6.1",
+  "devices": [
+    {
+      "folder": "aquaero6-2104",
+      "outputs": [
+        "pump",
+        "pump",
+        "fan",
+        "empty"
+      ]
+    },
+    {
+      "folder": "quadro-1034",
+      "outputs": [
+        "fan",
+        "fan",
+        "fan",
+        "fan"
+      ]
+    }
+  ],
+  "format": 1,
+  "recorded": "2026-12-24",
+  "system": "windows"
+}
