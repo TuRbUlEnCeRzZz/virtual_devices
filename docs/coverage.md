@@ -11,11 +11,14 @@ Priorities are **assumed** for review. Missing data may be unavailable on a part
 
 | Priority | Model | Useful contribution |
 |---|---|---|
-| High | AMPINEL, QUADRO, aquaduct mark II / III, aquaduct mark IV / V, aquaero 4, aquaero 5, aquaero 6, aquastream ULTIMATE, aquastream XT, farbwerk 360, farbwerk USB, high flow USB, mps flow 100, poweradjust 3, tubemeter | First recording of each model |
+| High | AMPINEL, aquaduct mark II / III, aquaduct mark IV / V, aquaero 4, aquaero 5, aquastream ULTIMATE, aquastream XT, farbwerk 360, farbwerk USB, high flow USB, mps flow 100, poweradjust 3, tubemeter | First recording of each model |
+| High | aquaero 6 2104 | Missing features 0x08, if returned by the recorder |
+| High | aquaero 6 2104 | Control mappings from the Windows software |
 | High | high flow NEXT 1017 | Windows software pages and controls if already accessible |
 | High | high flow NEXT 1017 | An existing setup with an external temperature probe |
 | High | LEAKSHIELD 1022 | Windows software pages and controls if already accessible |
 | High | OCTO 1020 | Windows software pages and controls if already accessible |
+| High | QUADRO 1034 | Control mappings from the Windows software |
 | High | VISION 1018 | Missing features 0x05, 0x07, 0x09, 0x0a, if returned by the recorder |
 | High | VISION 1018 | Windows software pages and controls if already accessible |
 | Medium | high flow NEXT 1017 | An existing setup in the gap from 50 to 150 l/h |
@@ -32,6 +35,7 @@ to writes. A dash means there is no such evidence in this recording.
 
 | Model | Firmware | Unit | Status reports | Settings | Pages | Controls | Changes | Distinct reaction steps |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
+| [aquaero 6](../fixtures/aquaero6-2104/) | 2104 | 1 | 120 | 2707 B | 20 | — | — | — |
 | [D5 NEXT](../fixtures/d5next-1027/) | 1027 | 1 | 121 | 809 B | 45 | 378 | 278 | — |
 | [D5 NEXT](../fixtures/d5next-1027-2/) | 1027 | 2 | 120 | 809 B | 45 | 379 | 278 | — |
 | [D5 NEXT](../fixtures/d5next-1027-3/) | 1027 | 3 | 120 | 809 B | — | — | — | — |
@@ -40,6 +44,7 @@ to writes. A dash means there is no such evidence in this recording.
 | [LEAKSHIELD](../fixtures/leakshield-1022/) | 1022 | 1 | 241 | 750 B | — | — | — | — |
 | [LEAKSHIELD](../fixtures/leakshield-1022-2/) | 1022 | 2 | 240 | 750 B | — | — | — | — |
 | [OCTO](../fixtures/octo-1020/) | 1020 | 1 | 121 | 1631 B | — | — | — | 51 |
+| [QUADRO](../fixtures/quadro-1034/) | 1034 | 1 | 119 | 961 B | 28 | — | — | — |
 | [VISION](../fixtures/vision-1018/) | 1018 | 1 | 241 | 989 B | — | — | — | — |
 
 ## Earlier OCTO evidence
@@ -58,6 +63,16 @@ establish that a header is empty. Names and pictures are excluded from feature l
 Missing features are advertised on the primary interface but absent from the capture.
 See [simulated behaviour and its limits](fidelity.md) for the OCTO and [models](models.md)
 for other profiles. Unmeasured responses remain **open**.
+
+### aquaero 6 2104 · unit 1 · hardware 6000
+
+Median interval 1000 ms. Observed intervals 988–1016 ms.
+Status ID 0x01. Feature reports 0x0b.
+Missing feature reports 0x08.
+
+**Operating ranges**
+
+Readings remain **open**.
 
 ### D5 NEXT 1027 · unit 1
 
@@ -207,6 +222,29 @@ Status ID 0x01. Feature reports 0x03.
 - Output 8 — 4817–4819 rpm
 
 Recorded reaction tests include drives, expiry, range, restore, steps, store.
+
+### QUADRO 1034 · unit 1
+
+Median interval 1008.5 ms. Observed intervals 1008–1013 ms.
+Status ID 0x01. Feature reports 0x03.
+
+**Configuration**
+
+- Output 1 — preset, limits 5–100%
+- Output 2 — preset, limits 5–100%
+- Output 3 — preset, limits 5–100%
+- Output 4 — preset, limits 5–100%
+
+**Operating ranges**
+
+- Temperature 1 — absent
+- Temperature 2 — absent
+- Temperature 3 — 22.65–23.33 °C
+- Temperature 4 — 30.63–31.22 °C
+- Output 1 — 1279–1287 rpm
+- Output 2 — 718 rpm
+- Output 3 — 726–746 rpm
+- Output 4 — 301 rpm
 
 ### VISION 1018 · unit 1
 
