@@ -7,7 +7,8 @@ class Readout:
     PERIOD_MS, FIRST_MS, WINDOW_MS = 1000, 1000, 750
     JUMP_RPM, SHARE = 100, 32
 
-    def __init__(self):
+    def __init__(self, share: int = SHARE):
+        self.share = share
         self.stop()
 
     def stop(self) -> None:
@@ -32,7 +33,7 @@ class Readout:
         if self.due_ms <= 0:
             self.due_ms += self.PERIOD_MS
             gap = self.measured - self.value
-            self.value += gap if not self.value or abs(gap) > self.JUMP_RPM else gap / self.SHARE
+            self.value += gap if not self.value or abs(gap) > self.JUMP_RPM else gap / self.share
             if abs(self.value - self.shown) >= 2:
                 self.shown = round(self.value)
         self.shown_ms = self.shown_ms + dt_ms if self.shown else 0

@@ -68,13 +68,13 @@ Only the HID sizes were reported. The exact descriptors and endpoint
 numbers are **assumed**. Auxiliary interfaces without known reports use
 idle USB endpoints. Models without a bulk interface omit the OCTO’s
 WinUSB binding on interface 0. A listed report can still stall on a read or write.
-The QUADRO descriptor lists output 2. The standalone model still accepts
+The QUADRO 1034 descriptor lists output 2. The standalone model also accepts
 the feature save used by Coldplate.
 
 ## Recorded devices
 
 A folder in [`fixtures/`](../fixtures/README.md) with a `device.json` holds a recording of a real unit,
-made by [the recorder](recording.md). `serve <model>:<firmware>` plays the first unit and
+made by [the recorder or the collector](recording.md). `serve <model>:<firmware>` plays the first unit and
 `serve <model>:<firmware>:<unit>` another one. `python3 -m virtual_devices list` names them.
 
 | What a guest gets | Evidence |
@@ -89,7 +89,73 @@ made by [the recorder](recording.md). `serve <model>:<firmware>` plays the first
 | Packets of a kind and length the model takes are accepted | See the protocol notes of the model |
 | Software sensor values show in the status, 15 s on OCTO, 10 s on QUADRO and five minutes on LEAKSHIELD | OCTO **measured**, the others **reported** |
 
-How the unit reacts to a changed setting stays **open**, so the readings do not follow a write.
+### Writes
+
+`reactions.jsonl` holds what a unit did after each write of a test. Without it, how
+the unit reacts to a changed setting is **open**, and the readings do not follow a write.
+
+| What a guest gets for a write that is in the file | Evidence |
+|---|---|
+| The same answer after the same time, refused and unanswered ones too | **Seen** on that unit |
+| What the unit kept, if it kept something else than was sent | **Seen** |
+| The status reports that followed, each at its time after the write | **Seen** |
+| If the same write was recorded more than once, the one whose step before left the device as it is now | **Assumed** to fit best |
+| A packet or a names report recorded with other settings than those in force is taken like one nobody recorded | **Assumed** |
+| After a save the status of an OCTO shows the checksum of the saved settings | **Measured** on firmware 1021. Firmware 1020 shows a zero in its recording, and after a save it is **open** |
+| The last of these reports stays, and its counters count on | **Assumed** |
+| Settings and names equal to the folder's own bring the recorded status reports back | **Assumed** |
+
+Any other write is kept and can be read back, and the readings stay as they are.
+
+### Fitted numbers
+
+```sh
+python3 -m virtual_devices fit fixtures/<folder>            # print the report
+python3 -m virtual_devices fit fixtures/<folder> --write    # and keep the numbers in fit.json
+python3 -m virtual_devices serve octo:1020 --fitted         # use them for writes nobody recorded
+```
+
+`fit` puts the [measured OCTO](fidelity.md) on the numbers of another recording. It takes an OCTO, a QUADRO or a
+D5 NEXT whose folder has reactions.
+
+| Part | Evidence |
+|---|---|
+| Settled speed and current at each power, start and stop power, and the share of a change that the shown speed takes on each second | **Measured** in the steps and holds tests of the recording |
+| Speed of a pump at 0 % | **Measured** in the pump-stop test, if its owner agreed to it |
+| Run-up and run-down | Fitted to the steps, holds and boost tests. The search starts from the owner's fans and pump, and the report says which number the tests hardly show |
+| Short kick at the start, and how fast the current follows | **Assumed** to be those of the owner's fans |
+| Speed at 0 % where the tests did not show it | **Assumed**: full speed for a pump with its own supply, else a stop |
+| Control rules | Those of OCTO firmware 1021. The report names each one that the recording contradicts |
+
+The jumps test is not used for the numbers. The report states how far the model is off there, on average and
+at most, beside the error of a speed that simply stays what it was before each write.
+At which moment of each second the device reads a speed is not known. The model may read it up to a second earlier
+or later, and a fast pump changes by hundreds of rpm in that time. For the simulated pump that is about half of the mean
+error of 147 rpm.
+
+**With `--fitted` the outputs are modelled, not recorded.** It is off by default. Recorded writes still get the recorded
+answer. After any other one the power, speed, current and flags in the status come from the model, all else
+from the recorded reports. A rule that the report names as different still runs as on the OCTO.
+
+The recordings of the owner's OCTO 1021 in `fixtures/golden/` check the method. The settled speeds come out 1.2 to 2.7 rpm
+from those of `virtual_fan` and `virtual_d5` on average and at most 24 rpm. Start and stop power, reading lag and
+the kind of each output are the same. For the jumps the errors in rpm are:
+
+| Output | 1 | 2 | 3 | 4 | 5 | 6 | 7, the pump |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Fitted, mean | 30 | 39 | 42 | 48 | 32 | 34 | 93 |
+| Fitted, largest | 558 | 1358 | 1315 | 1319 | 707 | 450 | 1216 |
+| `virtual_fan` and `virtual_d5`, mean | 31 | 27 | 37 | 32 | 31 | 32 | 93 |
+| Speed stays as before the write, mean | 787 | 686 | 701 | 667 | 686 | 673 | 2499 |
+| Speed stays as before the write, largest | 1541 | 1357 | 1364 | 1348 | 1360 | 1358 | 3980 |
+
+Errors above 300 rpm last one or two reports for the fans and up to four for the pump, while the speed changes.
+The hand-made numbers were fitted to these same jumps, and the search starts from them. From a start that
+is off by up to two times, the fans' mean error is 29 to 51 rpm. The pump's is 93 to 332 rpm, as
+small steps do not show how fast it changes at most.
+No rule differs: preset, curve, target mode, fallback, minimum and maximum and overrides on output 8, and
+start boost on outputs 1 to 6. Following another output and the expiry of a software sensor are not in those recordings.
+For the QUADRO and the D5 NEXT there are only made-up recordings so far. Their known numbers come back.
 
 `virtual_devices/families.py` holds where each model keeps its serial number, firmware, settings,
 names and save command. The places come from the protocol notes above. That a names report of
@@ -105,7 +171,7 @@ places those words at byte 7 on aquaero and byte 3 on the other models.
 
 | Models | Feature reports in bytes | Save request |
 |---|---|---|
-| QUADRO | Settings 961, names 1013 | Feature 2 |
+| QUADRO | Settings 961, names 1013 | Feature 2, on 1034 also output 2 |
 | D5 NEXT | Settings 809 | Feature 2 |
 | high flow NEXT | Settings 682, names 773 | Output 2 |
 | farbwerk 360 | Settings 1666 | Output 2 |

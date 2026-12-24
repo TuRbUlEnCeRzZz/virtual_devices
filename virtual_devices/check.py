@@ -7,27 +7,28 @@
 import json
 import re
 import struct
-from collections import Counter
+from collections import Counter, deque
+from contextlib import contextmanager
 
 from devices.octo.device import Options
 from devices.octo.reports import checksum_ok
-from . import reactions, recorded
+from . import fit, reactions, recorded
 from .clock import ManualClock
 from .descriptors import BOS, CONFIGURATION, DEVICE, GET_DESCRIPTOR, HID_GET_REPORT, HID_REPORT, HID_SET_REPORT, INTERFACE, OK, STRING
 from .families import FEATURE, INPUT, OUTPUT, counted, keeps_pace
 from .models import CATALOG
-from .playback import RecordedDevice
+from .playback import ANSWERS, RecordedDevice
 
 FILES = re.compile(r"(usb-descriptors|string\d+|bos|msos20|hid-report-descriptor-\d+|feature-[0-9a-f]{2})\.bin"
-                   r"|(status|pages|settings|reactions)\.jsonl|(device|session)\.json|README\.md")
+                   r"|(status|pages|settings|reactions)\.jsonl|(device|session|fit)\.json|README\.md")
 FIRST_KEYS = {"name", "product", "firmware", "interface", "reports", "firmware_offset", "serial_offset", "save_kind",
               "software", "recorded", "statuses"}
 KEYS = FIRST_KEYS | {"format", "model", "unit", "byteorder", "serial_size", "status", "settings", "names", "save", "checksum",
                      "counters", "packets", "changed", "missing", "made_with"}
 WHY = {"serial", "key", "name", "picture", "unexplained"}
 DAY = re.compile(r"\d{4}-\d\d-\d\d")
-OUTPUTS = {"fan", "pump", "empty", "unsure"}
-SAID = {"display", "light", "sensors", "flow", "strips", "signal"}
+OUTPUTS = {"fan", "pump", "shared", "empty", "unsure"}
+SAID = {"alarms", "display", "light", "sensors", "flow", "strips", "signal"}
 
 
 class Findings:
@@ -50,6 +51,8 @@ def check(folder):
         device = form(folder, found)
         if not found.problems:
             play(folder, device, found)
+        if (folder / fit.FILE).is_file():
+            found.done["fitted outputs"] = sum(part is not None for part in fit.load(folder)["parts"])
     except (KeyError, TypeError, IndexError, StopIteration, UnicodeDecodeError, OSError, ValueError) as error:
         found.problems.append(f"{type(error).__name__}: {error}")
     if found.problems:
@@ -105,8 +108,21 @@ def form(folder, found):
                  f"the field at {counter['offset']} does not count on as device.json says")
     serials(folder, device, stream, found)
     if (folder / "reactions.jsonl").is_file():
-        for step in reactions.read(folder)[1]:
-            found.of("reactions", all(placeholder(device, data) for _, data in step.status), "a reaction shows another serial number")
+        steps, count, length = reactions.read(folder)[1], Counter(), listed.get(status_key)
+        for step in steps:
+            count[step.test] += 1
+            where, times = f"reaction {step.test} {step.step}", [at for at, _ in step.status]
+            for fine, problem in (
+                (step.step == count[step.test], "is not numbered from 1 on within its test"),
+                (times == sorted(times) and min(times, default=0) >= 0, "has status reports that go back in time"),
+                (all(len(data) == length and data[0] == status["id"] for _, data in step.status), "has a status of another length or ID"),
+                (all(placeholder(device, data) is not None for _, data in step.status), "shows another serial number"),
+                (step.kind == "feature" or step.read is None, "reads back a packet"),
+            ):
+                found.of("format", fine, f"{where} {problem}")
+        for step, after in zip(steps, steps[1:]):
+            found.of("format", step.at + max((at for at, _ in step.status), default=0) <= after.at,
+                     f"reaction {step.test} {step.step} has a status report from after the next write")
     return device
 
 
@@ -127,6 +143,8 @@ def placeholder(device, data):
     """The words where the status carries the serial number, or None if they are not a placeholder."""
     if device["serial_offset"] is None:
         return ()
+    if len(data) < device["serial_offset"] + device["serial_size"]:
+        return None
     words = struct.unpack_from((">" if device["byteorder"] == "big" else "<") + "H" * (device["serial_size"] // 2),
                                data, device["serial_offset"])
     if len(words) == 1:
@@ -135,17 +153,27 @@ def placeholder(device, data):
 
 
 def play(folder, device, found):
-    """Ask a virtual device for everything the files hold. Two rounds of the status, so the start over is seen too."""
+    """Ask a virtual device for everything the files hold. Two rounds of the status, so the start over is seen too.
+    Another one gets the recorded writes."""
+    with virtual_device(folder) as (virtual, clock):
+        descriptors(folder, virtual, found)
+        features(folder, virtual, found)
+        status(folder, device, virtual, clock, found)
+        writes(folder, device, virtual, found)
+    if (folder / "reactions.jsonl").is_file():
+        with virtual_device(folder) as (virtual, clock):
+            Reacting(folder, device, virtual, clock, found).play()
+
+
+@contextmanager
+def virtual_device(folder):
     model = recorded.build(folder)
     index = (folder / "usb-descriptors.bin").read_bytes()[16]
     serial = (folder / f"string{index}.bin").read_bytes()[2:].decode("utf-16-le") if index else "10000-00001"
     clock = ManualClock()
     virtual = RecordedDevice(clock, Options(firmware=model["firmware"], serial=serial if "-" in serial else f"{serial}-00000"), model)
     try:
-        descriptors(folder, virtual, found)
-        features(folder, virtual, found)
-        status(folder, device, virtual, clock, found)
-        writes(folder, device, virtual, found)
+        yield virtual, clock
     finally:
         virtual.close()
 
@@ -196,38 +224,147 @@ def status(folder, device, virtual, clock, found):
     last = {}
     clock.advance(0 if polled else period)
     for number in range(2 * len(stream)):
-        want, got = bytearray(stream[number % len(stream)][1]), b""
+        want, got = stream[number % len(stream)][1], b""
         if polled:
             got = report(virtual, FEATURE, want[0], len(want)).data
         else:
             while (reply := virtual.interrupt_in(virtual.status_endpoint, 4096)) and reply.kind == OK:
                 got = reply.data if reply.data[0] == want[0] else got
-        for counter in device["counters"]:
-            place = slice(counter["offset"], counter["offset"] + counter["size"])
-            value = int.from_bytes(got[place], device["byteorder"])
-            ahead = value - last.get(counter["offset"], value)
-            found.of("counters", ahead % (1 << 8 * counter["size"]) <= 2 * period / counter["step_ms"] + 1,
-                     f"the counter at {counter['offset']} jumps in status report {number + 1}")
-            last[counter["offset"]] = value
-            want[place] = got[place]
+        want = counting(device, got, want, last, 2 * period, found, f"status report {number + 1}")
         if not found.of("status reports", got == want, f"the virtual device sends another status report {number + 1}"):
             return
         clock.advance(period)
 
 
+def counting(device, got, want, last, ms, found, where):
+    """What is wanted with the counters that came. They may go on by `ms` since the ones in `last`, never back."""
+    want = bytearray(want)
+    for counter in device["counters"]:
+        place = slice(counter["offset"], counter["offset"] + counter["size"])
+        value = int.from_bytes(got[place], device["byteorder"])
+        ahead = value - last.get(counter["offset"], value)
+        found.of("counters", ahead % (1 << 8 * counter["size"]) <= ms / counter["step_ms"] + 1,
+                 f"the counter at {counter['offset']} jumps in {where}")
+        last[counter["offset"]] = value
+        want[place] = got[place]
+    return want
+
+
+class Reacting:
+    """Sends every recorded write in the recorded order at its recorded time. The answer, the read back and the status
+    reports have to be the recorded ones, and with the folder's own settings back the recorded stream has to go on."""
+
+    def __init__(self, folder, device, virtual, clock, found):
+        self.steps, self.own = reactions.read(folder)[1], recorded.features(folder).get(device["settings"])
+        self.stream = [data for _, data in recorded.statuses(folder)]
+        self.device, self.virtual, self.clock, self.found = device, virtual, clock, found
+        self.period, self.polled = device["status"]["period_ms"], device["status"]["kind"] == "feature"
+        self.counters, self.heard, self.last, self.sent = {}, clock.now_ms(), None, deque()
+        virtual.add_listener(self)
+
+    def power(self, on):
+        pass
+
+    def in_ready(self, endpoint):
+        """Take each report at once, as a USB server does. Two may come in the same millisecond."""
+        while not self.polled and (reply := self.virtual.interrupt_in(self.virtual.status_endpoint, 4096)):
+            self.sent.append(reply.data)
+
+    def play(self):
+        self.clock.advance(self.period)
+        self.drain()
+        start = self.clock.now_ms() - self.steps[0].at if self.steps else 0
+        for step in self.steps:
+            self.where = f"reaction {step.test} {step.step}"
+            self.clock.run_until(start + step.at)
+            self.drain()
+            self.send(step)
+            if not step.status:
+                self.last = None
+            for ms, want in step.status:
+                self.status(start + step.at + ms, want)
+        self.back()
+
+    def send(self, step):
+        kind = {"feature": FEATURE, "output": OUTPUT}.get(step.kind)
+        if kind:
+            got = report(self.virtual, kind, step.data[0], len(step.data), step.data)
+        else:
+            got = self.virtual.bulk_out(self.virtual.packet_endpoint, step.data)
+        fine = got.kind == ANSWERS[step.answer] and got.delay_ms == step.took
+        self.found.of("reactions", fine, f"{self.where}: the virtual device answers {got.kind} after {got.delay_ms} ms")
+        if step.read is not None:
+            got = report(self.virtual, FEATURE, step.read[0], len(step.read)).data
+            self.found.of("read backs", got == step.read, f"{self.where}: the virtual device gives something else back")
+
+    def receive(self):
+        if self.polled:
+            return report(self.virtual, FEATURE, self.device["status"]["id"], 4096).data
+        return self.sent.popleft() if self.sent else None
+
+    def status(self, at, want):
+        if at > self.clock.now_ms():
+            self.clock.run_until(at - 1)
+            self.drain()
+        self.clock.run_until(at)
+        got = self.receive()
+        if got:
+            self.compare(got, want)
+        else:
+            self.found.of("reaction reports", False, f"{self.where}: a status report does not come at its time")
+
+    def compare(self, got, want):
+        ms, self.heard, self.last = self.clock.now_ms() - self.heard, self.clock.now_ms(), want
+        want = counting(self.device, got, want, self.counters, ms + self.period, self.found, self.where)
+        self.found.of("reaction reports", got == want, f"{self.where}: the virtual device sends another status report")
+
+    def drain(self):
+        """Between the recorded reports the last one may come again. After the folder's settings the stream goes on."""
+        while not self.polled and (got := self.receive()):
+            if self.last and self.virtual.memory.settings != self.own:
+                self.compare(got, self.last)
+
+    def back(self):
+        self.where = "after the last reaction"
+        if self.own and self.virtual.memory.settings != self.own:
+            report(self.virtual, FEATURE, self.own[0], len(self.own), self.own)
+            if self.virtual.memory.settings != self.own and any(
+                    step.data == self.own and step.stored() != self.own for step in self.steps):
+                return  # The recorded device did not take them back either.
+        self.clock.advance(max((step.status[-1][0] for step in self.steps if step.status), default=0) + self.period)
+        self.drain()
+        for _ in range(2 if self.stream else 0):
+            self.clock.advance(self.period)
+            self.compare(self.receive() or b"", self.expected(self.virtual.number % len(self.stream)))
+
+    def expected(self, number):
+        """A report of the stream. If the last save stored other settings than the folder's, as after a run added to an
+        earlier recording, the status shows their checksum instead of the recorded one."""
+        want, at = bytearray(self.stream[number]), self.virtual.model["saved"]
+        if self.virtual.shown:
+            want[at:at + 2] = self.virtual.shown
+        return want
+
+
 def writes(folder, device, virtual, found):
-    """What the Windows software changed in the recorder, then the save command and one packet of each known kind."""
+    """What the Windows software changed in the recorder, then the save command and one packet of each known kind. A write
+    that is in `reactions.jsonl` has its recorded answer, which `Reacting` checks."""
     own = recorded.features(folder)
+    steps = reactions.read(folder)[1] if (folder / "reactions.jsonl").is_file() else []
+    reacted = {(step.kind, step.data) for step in steps}
     path = folder / "settings.jsonl"
     for line in path.read_text().splitlines() if path.is_file() else ():
         for step in json.loads(line).get("steps", []):
             for id_, runs in step.get("bytes", {}).items():
                 data = reactions.changed(own[int(id_)], [[at, own[int(id_)][at:at + len(new) // 2].hex(), new] for at, _, new in runs])
+                if ("feature", data) in reacted:
+                    continue
                 took = report(virtual, FEATURE, int(id_), len(data), data).kind == OK
                 found.of("writes", took and report(virtual, FEATURE, int(id_), len(data)).data == data,
                          f"the virtual device refuses a recorded write to report {id_}")
-    if device["save"]:
-        kind, data = FEATURE if device["save"]["kind"] == "feature" else OUTPUT, bytes.fromhex(device["save"]["data"])
+    save = device["save"] and (device["save"]["kind"], bytes.fromhex(device["save"]["data"]))
+    if save and save not in reacted:
+        kind, data = FEATURE if save[0] == "feature" else OUTPUT, save[1]
         found.of("writes", report(virtual, kind, data[0], len(data), data).kind == OK, "the virtual device refuses the save command")
     for packet in device["packets"]:
         data = bytes([packet["id"]]).ljust(packet["length"], b"\0")
@@ -249,7 +386,7 @@ def check_setup(path):
             (setup["system"] in ("linux", "windows"), "the system is linux or windows"),
             (folders and re.fullmatch(re.escape("+".join(folders)) + r"(-\d+)?", path.stem), "the file is not named after its folders"),
             (all(device.keys() <= {"folder", "outputs", "said"} for device in setup["devices"]), "unknown key of a device"),
-            (all(set(device.get("outputs", ())) <= OUTPUTS for device in setup["devices"]), "an output is a fan, pump, empty or unsure"),
+            (all(set(device.get("outputs", ())) <= OUTPUTS for device in setup["devices"]), "an output is fan, pump, shared, empty or unsure"),
             (all(device.get("said", {}).keys() <= SAID for device in setup["devices"]), "unknown question"),
             (all(link.keys() == {"from", "to", "said"} and {link["from"], link["to"]} <= set(range(len(folders))) for link in links),
              "an aquabus line names a device that is not there"),

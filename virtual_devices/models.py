@@ -16,14 +16,14 @@ CATALOG = (
 )
 
 
-def profile(key, firmware=None, setup=None, unit=1):
+def profile(key, firmware=None, setup=None, unit=1, fitted=False):
     if key not in CATALOG:
         raise ValueError(f"unknown model {key!r}, see list")
     if firmware is not None and not 0 <= firmware <= 65535:
         raise ValueError("firmware must fit in two bytes")
     folder = recorded.find(key, firmware, unit) if firmware is not None else None
     if folder:
-        return recorded.build(folder)
+        return recorded.build(folder, fitted)
     if unit != 1:
         raise ValueError(f"there is no recording of unit {unit} of {key} {firmware}")
     module = import_module(f"devices.{key}")
@@ -35,8 +35,8 @@ def profile(key, firmware=None, setup=None, unit=1):
     return model
 
 
-def create(clock, key, number=1, firmware=None, path=None, setup=None, unit=1):
-    model = profile(key, firmware, setup, unit)
+def create(clock, key, number=1, firmware=None, path=None, setup=None, unit=1, fitted=False):
+    model = profile(key, firmware, setup, unit, fitted)
     serial = f"{9999 + number:05}-00000" if model.get("serial_size") == 2 else f"10000-{number:05}"
     options = Options(firmware=model["firmware"], serial=serial)
     if "folder" in model:

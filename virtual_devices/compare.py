@@ -132,7 +132,15 @@ def existing(old, new):
         return Review(name, "BLOCK", "existing files replaced or removed", details)
     if not added and not investigate:
         return Review(name, "REVIEW", "check added files for useful evidence", details)
-    return Review(name, "SUPPLEMENT", "confirm this supplement came from the same recording", details + added + investigate)
+    return Review(name, "SUPPLEMENT", "confirm this supplement came from the same device", details + added + investigate)
+
+
+def by_hand(new, base):
+    """A folder made by hand has no device.json, so the catalogue does not list it. Its name is taken all the same."""
+    there = base / new.folder.name
+    if there.exists() and there.resolve() != new.folder.resolve():
+        return Review(new.folder.name, "BLOCK", "the folder is taken, use the next unit", [])
+    return None
 
 
 def submissions(base, root=recorded.FIXTURES):
@@ -147,7 +155,7 @@ def submissions(base, root=recorded.FIXTURES):
                 previous[name] = current[name]
     for name, new in current.items():
         if name not in previous:
-            yield review(new, previous.values())
+            yield by_hand(new, base) or review(new, previous.values())
             previous[name] = new
 
 
@@ -193,5 +201,5 @@ def compare(folder=None, base=None, independent=False, markdown=False):
         if result.action == "BLOCK":
             result.reason = "overwrite of an existing recording"
         return result.lines(), result.action == "BLOCK"
-    result = review(new, others.values(), independent)
+    result = by_hand(new, base or recorded.FIXTURES) or review(new, others.values(), independent)
     return result.lines(), result.action == "BLOCK"

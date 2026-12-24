@@ -22,6 +22,8 @@ def parser():
     serve.add_argument("models", nargs="*", metavar="MODEL[:FIRMWARE[:UNIT]]",
                        help="a recorded firmware plays its recording, UNIT 2 the second one; repeat a model to get "
                             "another serial")
+    serve.add_argument("--fitted", action="store_true",
+                       help="answer writes nobody recorded with the model of fit.json, which is modelled, not recorded")
     serve.add_argument("--directory", type=Path, default=Path("local/lab"), help="state, sockets and ready.json")
     serve.add_argument("--usbredir", type=int, help="first usbredir port, 0 picks free ports (default)")
     serve.add_argument("--usbip", type=int, help="first guest USB/IP port, 0 picks free ports")
@@ -34,11 +36,16 @@ def parser():
     destination = coverage.add_mutually_exclusive_group()
     destination.add_argument("--write", action="store_true", help="regenerate docs/coverage.md")
     destination.add_argument("--check", action="store_true", help="check docs/coverage.md is current")
+    coverage.add_argument("--since", metavar="COMMIT",
+                          help="with --check, only give a notice if nothing outside fixtures/ and setups/ changed since then")
     comparison = commands.add_parser("compare", help="review new recordings for duplicates and coverage")
     comparison.add_argument("folder", nargs="?", type=Path, help="one recording, or omit to review all changes against --base")
     comparison.add_argument("--base", type=Path, help="fixtures directory to compare against")
     comparison.add_argument("--summary", action="store_true", help="print the Markdown review for all changes against --base")
     comparison.add_argument("--independent", action="store_true", help="reviewer confirms an independent source for this folder")
+    fits = commands.add_parser("fit", help="fit the measured OCTO to a recording with reactions")
+    fits.add_argument("folder", type=Path, metavar="FOLDER", help="a recording of an OCTO, QUADRO or D5 NEXT")
+    fits.add_argument("--write", action="store_true", help="keep the numbers in the folder's fit.json")
     verify = commands.add_parser("verify", help="check the simulator against a Coldplate source tree")
     verify.add_argument("coldplate", type=Path)
     return cli
@@ -59,7 +66,7 @@ def main(argv=None):
             print(verify(args.coldplate))
         elif args.command == "coverage":
             from .coverage import run
-            return run(args.write, args.check)
+            return run(args.write, args.check, since=args.since)
         elif args.command == "compare":
             from .compare import compare
             lines, blocked = compare(args.folder, args.base, args.independent, args.summary)
@@ -76,6 +83,13 @@ def main(argv=None):
                     failed += 1
                     print(f"{path}:\n  " + str(error).replace("\n", "\n  "))
             return min(failed, 1)
+        elif args.command == "fit":
+            from .fit import FILE, dump, fit, text
+            found, verdicts = fit(args.folder.resolve())
+            print(text(found, verdicts))
+            if args.write:
+                (args.folder / FILE).write_text(dump(found))
+                print(f"written: {args.folder / FILE}")
         elif args.command == "ctl":
             reply = control(args.socket, parse_words(args.words))
             print(json.dumps(reply, indent=2))
@@ -85,7 +99,7 @@ def main(argv=None):
             for name in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(name, lambda *_: stop.set())
             redir = 0 if args.usbredir is None and args.usbip is None else args.usbredir
-            with lab(args.directory, args.models, redir, args.usbip, stop, args.setup) as records:
+            with lab(args.directory, args.models, redir, args.usbip, stop, args.setup, args.fitted) as records:
                 print(json.dumps(records), flush=True)
                 stop.wait()
         return 0

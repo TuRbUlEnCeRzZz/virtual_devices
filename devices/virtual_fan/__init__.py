@@ -40,15 +40,31 @@ FIRST = Motion(600, 2400, 0.9, 0.9, 660, 0.035, 0.5)
 OTHERS = Motion(400, 2000, 0.75, 1.5, 450, 0.025, 0.7)
 
 
-class VirtualFan:
-    COUNT = len(RPM)
+@dataclass(frozen=True)
+class Fan:
+    """What was measured on one fan: settled speed and half milliamperes at each power, and how it gets there."""
 
-    def __init__(self, number: int):
+    powers: tuple
+    rpm: tuple
+    half_ma: tuple
+    stalled: float
+    motion: Motion
+    starts: int = STARTS
+    stops: int = STOPS
+
+
+FANS = tuple(Fan(POWERS, *measured, OTHERS if n else FIRST)
+             for n, measured in enumerate(zip(RPM, HALF_MA, STALLED_HALF_MA)))
+
+
+class VirtualFan:
+    COUNT = len(FANS)
+
+    def __init__(self, number: int = 1, fan: Fan | None = None):
         if not 1 <= number <= self.COUNT:
             raise ValueError(f"virtual_fan {number} is not 1..{self.COUNT}")
-        self.number = number
-        self.rpm, self.half_ma, self.stalled = RPM[number - 1], HALF_MA[number - 1], STALLED_HALF_MA[number - 1]
-        self.motion = FIRST if number == 1 else OTHERS
+        self.fan = fan or FANS[number - 1]
+        self.drive = None
         self.stop()
 
     def stop(self) -> None:
@@ -57,21 +73,24 @@ class VirtualFan:
         self.speed = self.current_halves = 0.0
 
     def step(self, dt_ms: int, power: int) -> None:
-        motion = self.motion
-        if power <= STOPS:
+        fan, motion = self.fan, self.fan.motion
+        if power <= fan.stops:
             self.turns, self.speed = False, 0.0
-        elif not self.turns and power >= STARTS:
+        elif not self.turns and power >= fan.starts:
             self.turns, self.kick_ms = True, motion.kick_ms
         if not self.turns:
-            self.current_halves = self.stalled if power else 0.0
+            self.current_halves = fan.stalled if power else 0.0
             return
         drive = max(power, motion.kick_power) if self.kick_ms > 0 else power
         self.kick_ms -= dt_ms
-        gap = between(POWERS, self.rpm, drive) - self.speed
+        if drive != self.drive:
+            self.drive, self.settles = drive, between(fan.powers, fan.rpm, drive)
+            self.needs = between(fan.powers, fan.half_ma, drive)
+        gap = self.settles - self.speed
         if gap > 0:
             rate = min(gap / motion.up_s, motion.rpm_per_s * drive / 10000)
         else:
             rate = gap / motion.down_s
         self.speed += rate * dt_ms / 1000
-        asked = max(0.0, between(POWERS, self.half_ma, drive) + motion.pull * drive / 5000 * gap)
+        asked = max(0.0, self.needs + motion.pull * drive / 5000 * gap)
         self.current_halves += (asked - self.current_halves) * min(1, dt_ms / 1000 / motion.current_s)

@@ -52,13 +52,21 @@ Each model lives under [devices/](devices/).
 ## Add your own device
 
 Start with the [contribution wishlist](docs/coverage.md#what-would-help). Another unit can add
-a missing configuration, an operating range or a firmware revision. The recorder only reads
-the device. See [Record your device](docs/recording.md).
+a missing configuration, an operating range or a firmware revision. One run makes a copy of your
+device and prepares a pull request.
+
+Take the recorder if you have Linux, 45 GB of disk space and a few hours. It only reads the device.
+Everyone else takes the
+[Coldplate Device Collector](https://github.com/sknowledge1/Coldplate/blob/main/collect_devices/README.md),
+version 0.6.0 or newer: one download for Linux or Windows, without Python or a virtual machine.
+[Record your device](docs/recording.md) compares them.
 
 ```sh
 python3 -m recorder           # with the pages of the Windows software, in a virtual machine
 python3 -m recorder --no-vm   # the device only, two minutes
 ```
+
+The recorder only reads. The collector can also test how a device reacts, on Linux and after a yes for that device.
 
 ## Verify a change
 

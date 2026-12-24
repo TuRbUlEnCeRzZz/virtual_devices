@@ -15,9 +15,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - run: python3 -m unittest
+      # HEAD^1 is the base of a pull request, and what main was before a merge.
       - name: Verify generated documentation
-        run: python3 -m virtual_devices coverage --check
+        shell: bash
+        run: |
+          python3 -m virtual_devices coverage --check --since HEAD^1 |
+            tee -a "$GITHUB_STEP_SUMMARY"
 
   recordings:
     if: github.event_name == 'pull_request'

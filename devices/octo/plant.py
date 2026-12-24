@@ -142,9 +142,9 @@ class Spin:
 class Attached:
     """A measured fan or pump, seen through the OCTO's speed readout."""
 
-    def __init__(self, header: Header):
-        self.model = VirtualFan(header.number) if header.kind == "virtual_fan" else VirtualD5()
-        self.readout = Readout()
+    def __init__(self, model: VirtualFan | VirtualD5, share: int = Readout.SHARE):
+        self.model = model
+        self.readout = Readout(share)
         self.halves = 0
 
     @property
@@ -155,6 +155,15 @@ class Attached:
         self.model.stop()
         self.readout.stop()
         self.halves = 0
+
+    def begin(self, rpm: int, due_ms: int = Readout.FIRST_MS) -> None:
+        """Go on from a speed that has been shown for a while. The next reading is due in `due_ms`."""
+        self.stop()
+        self.readout.due_ms = due_ms
+        if rpm:
+            self.model.turns = True
+            self.model.speed = self.readout.value = self.readout.measured = float(rpm)
+            self.readout.shown, self.readout.shown_ms, self.readout.silent_ms = rpm, BOOST_AFTER_READING_MS, 0
 
     def step(self, dt_ms: int, power: int, noise: float) -> None:
         self.model.step(dt_ms, power)
@@ -176,7 +185,7 @@ def default_headers() -> list[Header]:
 def attached(kind: str, number: int = 0) -> Header:
     if kind == "virtual_d5":
         return Header(kind, FULL, 0)
-    fan = VirtualFan(number)
+    fan = VirtualFan(number).fan
     return Header(kind, fan.rpm[-1], round(fan.half_ma[-1] / 2), number)
 
 
@@ -201,7 +210,9 @@ def parse_header(text: str, keep: Header) -> Header:
 
 
 def spin_for(header: Header) -> "Spin | Attached":
-    return Attached(header) if header.kind in ATTACHED else Spin()
+    if header.kind not in ATTACHED:
+        return Spin()
+    return Attached(VirtualFan(header.number) if header.kind == "virtual_fan" else VirtualD5())
 
 
 class Plant:

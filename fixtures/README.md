@@ -19,6 +19,8 @@ unit. The wishlist gives priority to first recordings, missing reports, pages an
 Its 50–150 l/h high flow NEXT band is an **assumed** example inside the observed gap.
 Run `python3 -m virtual_devices coverage` to preview the document, add `--write` to regenerate
 it or `--check` to verify it. Only decoded values and fixed labels appear in the generated text.
+With `--since COMMIT`, as in CI, a stale catalogue gives just a notice if nothing but `fixtures/` and `setups/`
+changed since then. [The maintainer updates it](../CONTRIBUTING.md#merging-a-recording) when merging.
 
 ## Comparing submissions
 
@@ -30,21 +32,22 @@ python3 -m virtual_devices compare --base local/base/fixtures --summary
 The first command compares a folder with its peers in this checkout. The second reviews all
 recording changes against the fixtures directory of a separate base checkout. CI uses the PR base
 and writes a table of recommendations and a comparison per folder to the Actions summary.
-The offline job separately checks that the tracked catalogue matches the public recordings. Run `check` as well to verify playback.
+The offline job separately checks the tracked catalogue. Run `check` as well to verify playback.
 
 - **KEEP** recommends keeping a new model, firmware or unit that adds coverage. The second
   high flow NEXT in [#15](https://github.com/sknowledge1/virtual_devices/pull/15) covers 32.7–32.8 l/h.
   The first in [#12](https://github.com/sknowledge1/virtual_devices/pull/12) covers 178.7–179.0 l/h.
 - **KEEP + INVESTIGATE** highlights new USB descriptors, report layouts or conflicting answers
   and read-backs for the same test, step and write. Conditions may differ between recordings.
-- **SUPPLEMENT** proposes adding missing evidence to an unchanged recording. Verify that the
-  contributor used the same retained recording before accepting it. No unit identity is inferred.
+- **SUPPLEMENT** proposes adding missing evidence to an unchanged recording. It comes from the retained
+  recording, or from a later run of the collector on the same device. Verify that before accepting it.
+  No unit identity is inferred.
 - **SKIP** means the other recordings together cover the decoded observations. Retain just a
   reference to the public submission if a reviewer confirms independent evidence. For that case
   only, pass `--independent` with a single folder to recommend **CORROBORATE**.
 - **REVIEW** means the readings or changed feature reports need interpretation.
 - **BLOCK** fails the comparison for an exact duplicate or an overwrite. CI protects existing files
-  including `device.json`, apart from the README. Adding missing files is allowed. An exact duplicate
+  including `device.json`, apart from the README, and folders made by hand. Adding missing files is allowed. An exact duplicate
   has the same model, firmware, report layout and byte-identical captured files including status,
   irrespective of the README, unit number or recording date. All other recommendations are advisory.
 
@@ -74,7 +77,8 @@ count separately. A period must differ by more than both 10% and 5 ms.
 | `string<n>.bin`, `bos.bin`, `msos20.bin`, `hid-report-descriptor-<n>.bin` | The other descriptors, if the device has them |
 | `feature-<id>.bin` | A feature report as read, the ID in hex |
 | `status.jsonl` | The reports the device sent, or its answers when asked for the status |
-| `reactions.jsonl` | What it did after test writes. No folder has one yet |
+| `reactions.jsonl` | What it did after test writes |
+| `fit.json` | Numbers for a model of its outputs, made by `fit --write` |
 | `pages.jsonl`, `settings.jsonl`, `session.json` | What the Windows software showed and wrote |
 
 Every offset counts from the report ID.
@@ -112,16 +116,36 @@ line with the same ID.
 ## reactions.jsonl
 
 The first line is `{"reactions": 1, "collector": "<version>", "recorded": "<date>"}`. Then comes one line
-for each write, in the order they were sent. `virtual_devices/reactions.py` reads and writes the
-file, and `check` proves its form. The player does not answer from it yet.
+for each write, in the order they were sent. `virtual_devices/reactions.py` reads and writes the file.
+[The player answers from it](../docs/models.md#writes). `check` sends every write again in the same order and
+at the same times, and compares the answers, what a read gives back and every status report.
 
 | Key | Meaning |
 |---|---|
-| `test`, `step`, `at` | Name of the test, step, and ms since the first write |
-| `write` | A feature report as `{"kind": "feature", "id", "runs": [[offset, old, new], …]}` against `feature-<id>.bin`, without the checksum. Anything else whole, as `{"kind": "bulk" or "output", "id", "data"}` |
+| `test`, `step`, `at` | Name of the test, step counted from 1 in each test, and ms since the first write |
+| `write` | A feature report as `{"kind": "feature", "id", "runs": [[offset, old, new], …]}` against `feature-<id>.bin`, without the checksum. `[]` is the folder's own report. Anything else whole, as `{"kind": "bulk" or "output", "id", "data"}`. So is a feature report the folder has no file of, such as a save command |
 | `answer`, `took` | `ok`, `refused` or `none`, and the ms until it came |
 | `read` | `same`, `none` if it was not read back, or `[[offset, written, read], …]` where the device kept something else |
-| `status` | `[ms since the write, what]` as in `status.jsonl`. Only the first one of the file is whole |
+| `status` | `[ms since the write, what]` as in `status.jsonl`. Only the first one of the file is whole. Each run holds only bytes that changed, and `[]` is the same report again |
+
+`tests/vectors/reactions/octo-1099/` is a small made-up folder with every kind of line. `steps.json` beside it holds the
+same steps with whole reports in hex, so another program that writes the file can be compared with it.
+
+## fit.json
+
+[`fit`](../docs/models.md#fitted-numbers) makes it from `reactions.jsonl`. These numbers are a model, not a recording.
+Powers are in 0.01 %, speeds in rpm.
+
+| Key | Meaning |
+|---|---|
+| `fit`, `model` | `1`, and the model from `device.json` |
+| `reading_share` | The shown speed goes 1/n of the way to a new one each second, if it is less than 100 rpm off |
+| `sensor_kept_ms` | How long the device keeps a software sensor nobody sends |
+| `outputs` | For each output null, or its `kind`. A `fan` has `powers`, `rpm` and `half_ma` as three lists, `starts` and `stops`, `stalled` for the current when it stands, and its `motion`. A `pump` has the lists, `unpowered` for its speed at 0 %, `settles_s` and `rpm_per_s`. Currents are in 0.5 mA |
+| `fitted_error` | For each output the mean error over the steps, holds and boost tests |
+| `jumps_error` | For each output the `mean` and `largest` error over the jumps test, and the same for a speed that stays as before the write |
+| `rules` | For each control rule of the OCTO `holds`, `does not hold`, `open` or `not tested` |
+| `assumed` | What the tests did not show, and what is taken instead |
 
 ## Setups
 
@@ -132,7 +156,7 @@ the person said.
 | Key | Meaning |
 |---|---|
 | `format`, `recorded`, `collector`, `system` | `1`, date, version, `linux` or `windows` |
-| `devices` | For each device `folder`, and if answered `outputs` (`fan`, `pump`, `empty` or `unsure` for each) and `said` (`display`, `light`, `sensors`, `flow`, `strips`, `signal`) |
+| `devices` | For each device `folder`, and if answered `outputs` (for each `fan`, `pump`, `shared` for a pump and fans on one output, `empty` or `unsure`) and `said` (`alarms`, `display`, `light`, `sensors`, `flow`, `strips`, `signal`) |
 | `aquabus` | `{"from", "to", "said"}`, counting `devices` from 0 |
 
 ## Private data

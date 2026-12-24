@@ -26,6 +26,7 @@ def build(firmware=None):
     pack_into(">H", device["status"], 1, 3)
     if device["firmware"] == 1034:
         device["inventory"] = {(1, 1): 220, (2, 2): 11, (3, 3): 961, (3, 8): 1013}
+        device["save_kinds"] = "feature", "output"
     return start(device, update)
 
 

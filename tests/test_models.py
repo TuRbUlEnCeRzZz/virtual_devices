@@ -1,7 +1,9 @@
 import unittest
 from struct import pack_into, unpack_from
+from unittest import mock
 
 from devices.octo.reports import checksum_ok, crc16_usb, sealed, u16, u32
+from virtual_devices import recorded
 from virtual_devices.clock import ManualClock
 from virtual_devices.descriptors import OK, STALL
 from virtual_devices.models import create, profile, report_map
@@ -20,6 +22,13 @@ def frame(model, elapsed=0, settings=None, sensors=None):
 
 
 class SyntheticReports(unittest.TestCase):
+    """The hand-written models, also of a firmware that has a recording."""
+
+    def setUp(self):
+        find = mock.patch.object(recorded, "find", return_value=None)
+        find.start()
+        self.addCleanup(find.stop)
+
     def test_status_layouts_and_clocks(self):
         for key, pid, version, length, offset in (
             ("quadro", 0xF00D, 1034, 220, 13),
@@ -210,3 +219,15 @@ class SyntheticReports(unittest.TestCase):
                 second = device.status_report()
                 self.assertEqual(unpack_from(">II", second, 0x14), (0, 2))
                 self.assertEqual(unpack_from(">HH", second, 3), (10000, 2))
+
+
+class AnyRecording(unittest.TestCase):
+    def test_no_recording_changes_what_is_tested_here(self):
+        """Somebody may send a recording of any model and firmware. Here there is one of each."""
+        every = mock.Mock(**{"get.return_value": recorded.FIXTURES / "octo-1020"})
+        tests, result = unittest.defaultTestLoader.loadTestsFromTestCase(SyntheticReports), unittest.TestResult()
+        with mock.patch.object(recorded, "recordings", return_value=every):
+            self.assertIn("folder", profile("quadro", 1034))
+            tests.run(result)
+        self.assertGreater(result.testsRun, 10)
+        self.assertEqual([text for _, text in result.errors + result.failures], [])

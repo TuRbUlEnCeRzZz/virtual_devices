@@ -120,7 +120,8 @@ class Lab(unittest.TestCase):
                 save = model["save"]
                 kind = 3 if model["save_kind"] == "feature" else 2
                 self.assertEqual(request(dev, kind, save + b"\x00", True).kind, STALL)
-                self.assertEqual(request(dev, 5 - kind, save, True).kind, STALL)
+                if "save_kinds" not in model:
+                    self.assertEqual(request(dev, 5 - kind, save, True).kind, STALL)
                 self.assertEqual(request(dev, kind, save, True).kind, OK)
                 dev.close()
                 other = create(ManualClock(), key, path=path)

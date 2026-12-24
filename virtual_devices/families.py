@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass, field
 from functools import cache
 
-from devices.octo.reports import SAVE_REPORT, u16
+from devices.octo.reports import SAVE_REPORT, STATUS_SAVED, u16
 
 INPUT, OUTPUT, FEATURE = 1, 2, 3
 DISPLAY = 0x0C
@@ -38,6 +38,7 @@ class Family:
     serial_size: int = 4
     byteorder: str = "big"
     key: tuple | None = None
+    saved: int | None = None
     counters: tuple = (UPTIME,)
     packets: dict = field(default_factory=dict)
     feeds: dict = field(default_factory=dict)
@@ -53,7 +54,7 @@ AQUAERO = Family(settings=11, names=None, save=None, firmware=11, serial=7,
 POLLED = Family(status=(FEATURE, 2), settings=None, names=None, save=None, firmware=3, serial=9, serial_size=2,
                 byteorder="little", key=(11, 6), counters=())
 FAMILIES = {
-    "octo": Family(packets={4: 51, 12: 63, 10: 51, 11: 364}, feeds={4: Feed(row(0x45, 16), 0x65)}),
+    "octo": Family(saved=STATUS_SAVED, packets={4: 51, 12: 63, 10: 51, 11: 364}, feeds={4: Feed(row(0x45, 16), 0x65)}),
     "quadro": Family(save=BY_FEATURE, packets={4: 67}, feeds={4: Feed(row(0x3C, 16), 0x5C, 10_000)}),
     "d5next": Family(save=BY_FEATURE),
     "highflow": Family(counters=(UPTIME, (0x20, 2, None), (0x65, 4, None), (0x69, 4, None), (0x6D, 4, 1000))),

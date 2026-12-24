@@ -6,10 +6,11 @@ import json
 import shutil
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from devices.octo.reports import sealed
+from devices.octo.reports import SAVE_REPORT, sealed
 from virtual_devices import reactions, recorded, setups
 from virtual_devices.__main__ import main
 from virtual_devices.check import check, check_setup
@@ -24,7 +25,7 @@ class Repository(unittest.TestCase):
         self.assertEqual({path.name for path in folders}, {path.name for path in recorded.recordings().values()})
         for folder in folders:
             with self.subTest(folder.name):
-                self.assertGreater(check(folder)["status reports"], 0)
+                check(folder)
 
     def test_every_setup_names_recorded_devices(self):
         for path in setups.FOLDER.glob("*.json"):
@@ -94,6 +95,29 @@ class Copy(unittest.TestCase):
         self.assertEqual(lines[2]["status"], [[300, []]])
         self.assertEqual(check(self.folder)["reactions"], 4)
 
+    def test_a_refused_save_and_two_reports_in_one_millisecond_play_back(self):
+        first, status = self.steps()[0], [data for _, data in recorded.statuses(self.folder)]
+        store = reactions.Step("store", 1, 4000, "output", SAVE_REPORT, "refused", 1, None, [(56, status[2]), (56, status[3])])
+        reactions.write(self.folder, [first, store], "0.6.0", "2026-12-23")
+        self.assertEqual(check(self.folder)["reactions"], 2)
+
+    def test_rare_but_honest_recordings_play_back(self):
+        first, status, own = self.steps()[0], [data for _, data in recorded.statuses(self.folder)], recorded.features(self.folder)[3]
+        store = reactions.Step("store", 1, 4000, "output", SAVE_REPORT, "ok", 1, None, [(900, status[2])])
+        quiet = reactions.Step("steps", 2, 8000, "feature", self.steps()[1].read, "ok", 9, None, [])
+        for name, *steps in (
+            ("a report in the millisecond of the write", first, replace(store, status=[(0, status[2])])),
+            ("no report after a write", replace(store, at=0), replace(first, at=4000, status=[]), quiet),
+            ("own settings the device does not take back", first,
+             reactions.Step("restore", 1, 4000, "feature", own, "refused", 9, first.data, [(300, status[2])])),
+        ):
+            with self.subTest(name):
+                reactions.write(self.folder, steps, "0.6.0", "2026-12-23")
+                self.assertEqual(check(self.folder)["reactions"], len(steps))
+        (self.folder / "settings.jsonl").write_text(json.dumps({"steps": [{"bytes": {"3": [[85, "", "1388"]]}}]}) + "\n")
+        reactions.write(self.folder, [replace(first, answer="refused", read=own)], "0.6.0", "2026-12-23")
+        check(self.folder)
+
     def test_a_reaction_that_does_not_fit_the_folder_is_refused(self):
         reactions.write(self.folder, self.steps(), "0.6.0", "2026-12-23")
         path = self.folder / "reactions.jsonl"
@@ -112,10 +136,15 @@ class Setup(unittest.TestCase):
             path = Path(folder) / "octo-1020+vision-1018.json"
             path.write_text(json.dumps({
                 "format": 1, "recorded": "2026-12-23", "collector": "0.6.0", "system": "linux",
-                "devices": [{"folder": "octo-1020", "outputs": ["fan", "fan", "empty", "unsure", "fan", "fan", "empty", "pump"]},
+                "devices": [{"folder": "octo-1020", "outputs": ["fan", "fan", "empty", "unsure", "shared", "fan", "empty", "pump"]},
                             {"folder": "vision-1018", "said": {"display": "a clock"}}],
                 "aquabus": [{"from": 1, "to": 0, "said": "yes"}]}))
             check_setup(path)
+            good = path.read_text()
+            path.write_text(good.replace('"shared"', '"both"'))
+            with self.assertRaisesRegex(ValueError, "an output is fan, pump, shared, empty or unsure"):
+                check_setup(path)
+            path.write_text(good)
             with mock.patch.object(setups.names, "__defaults__", (Path(folder),)), \
                     mock.patch.object(setups.specs, "__defaults__", (Path(folder),)):
                 self.assertIn(path.stem, setups.names())

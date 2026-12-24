@@ -29,7 +29,7 @@ def parse(spec):
 
 
 @contextmanager
-def lab(directory, specs, usbredir=0, usbip=None, stopping=None, setup=None):
+def lab(directory, specs, usbredir=0, usbip=None, stopping=None, setup=None, fitted=False):
     if setup:
         if specs:
             raise ValueError("choose either a setup or individual models")
@@ -50,7 +50,7 @@ def lab(directory, specs, usbredir=0, usbip=None, stopping=None, setup=None):
             if setup in REPORTED:
                 stem = f"{setup}-{stem}"
             clock = RealClock()
-            device = create(clock, key, index + 1, firmware, directory / f"{stem}.json", setup, unit)
+            device = create(clock, key, index + 1, firmware, directory / f"{stem}.json", setup, unit, fitted)
             stack.callback(device.close)
             clock.start()
             stack.callback(clock.stop)
@@ -60,6 +60,8 @@ def lab(directory, specs, usbredir=0, usbip=None, stopping=None, setup=None):
                       "control": str(sock)}
             if "folder" in getattr(device, "model", {}):
                 record["recording"] = device.model["folder"].name
+                if device.model["fit"]:
+                    record["fitted"] = True
             for transport, base in ((UsbredirServer, usbredir), (UsbipServer, usbip)):
                 if base is not None:
                     server = transport(device, clock, port_at(base, index))
@@ -71,6 +73,8 @@ def lab(directory, specs, usbredir=0, usbip=None, stopping=None, setup=None):
             control.start()
             stack.callback(control.stop)
             records.append(record)
+        if fitted and not any("fitted" in record for record in records):
+            raise ValueError("none of these recordings has a fit.json, see python3 -m virtual_devices fit")
         temp = ready.with_suffix(".tmp")
         temp.write_text(json.dumps(records, indent=2) + "\n")
         temp.replace(ready)

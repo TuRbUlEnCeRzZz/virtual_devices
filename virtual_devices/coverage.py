@@ -1,5 +1,6 @@
 """Generate the contributor catalogue from public recordings, never from local recorder state."""
 
+import subprocess
 from statistics import median
 
 from . import recorded
@@ -132,12 +133,29 @@ def generate(root=recorded.FIXTURES):
     return "\n".join(lines) + "\n"
 
 
-def run(write=False, check=False, path=DOCUMENT):
+def recordings_only(since, folder):
+    """Whether nothing outside `fixtures/` and `setups/` changed since a commit. Any file there counts, also one that is no
+    part of a recording."""
+    changed = subprocess.run(["git", "-C", folder, "diff", "--name-only", "--no-renames", "-z", since, "HEAD"],
+                             check=True, stdout=subprocess.PIPE).stdout.split(b"\0")[:-1]
+    return bool(changed) and all(name.startswith((b"fixtures/", b"setups/")) for name in changed)
+
+
+def run(write=False, check=False, path=DOCUMENT, since=None):
+    """Those who send with the device collector cannot update the catalogue. With `since`, a change of nothing outside
+    `fixtures/` and `setups/` may leave it stale."""
+    if since and not check:
+        raise ValueError("--since needs --check")
     text = generate()
     if write:
         path.write_bytes(text.encode())
     elif check:
         if not path.is_file() or path.read_bytes() != text.encode():
+            if since and recordings_only(since, path.parent):
+                print("Notice for the maintainer: docs/coverage.md does not list this change yet. The contributor "
+                      "need not update it.\nCI does not check that every file in fixtures/ and setups/ belongs there. Look at the "
+                      "list of files before you merge.\nWhen merging, run python3 -m virtual_devices coverage --write and commit the file.")
+                return 0
             print("Recording catalogue is stale. Run python3 -m virtual_devices coverage --write")
             return 1
         print("Recording catalogue is current.")

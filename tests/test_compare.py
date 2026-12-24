@@ -14,6 +14,7 @@ from virtual_devices.__main__ import main
 
 FIRST = recorded.FIXTURES / "highflow-1017"
 SECOND = recorded.FIXTURES / "highflow-1017-2"
+ADDED_LATER = "reactions.jsonl", "pages.jsonl", "settings.jsonl", "session.json"
 
 
 class Compare(unittest.TestCase):
@@ -23,11 +24,11 @@ class Compare(unittest.TestCase):
         self.root = Path(temp.name)
         self.base = self.root / "base"
         self.current = self.root / "current"
-        self.first = shutil.copytree(FIRST, self.base / FIRST.name)
+        self.first = shutil.copytree(FIRST, self.base / FIRST.name, ignore=shutil.ignore_patterns(*ADDED_LATER))
         shutil.copytree(self.base, self.current)
 
     def copy(self, unit=2, firmware=1017):
-        new = shutil.copytree(FIRST, self.current / recorded.folder_name("highflow", firmware, unit))
+        new = shutil.copytree(self.first, self.current / recorded.folder_name("highflow", firmware, unit))
         info = recorded.described(new) | {"format": 2, "unit": unit, "firmware": firmware, "made_with": "test"}
         (new / "device.json").write_text(json.dumps(info))
         return new
@@ -67,6 +68,26 @@ class Compare(unittest.TestCase):
         self.assertIn("replaced", self.report(True))
         shutil.rmtree(old)
         self.assertIn("removed", self.report(True))
+
+    def test_a_later_run_adds_reactions_but_replaces_none(self):
+        old = self.current / FIRST.name
+        self.reaction(old, "ok")
+        self.assertIn("SUPPLEMENT", self.report())
+        shutil.copy(old / "reactions.jsonl", self.first)
+        self.assertIn("No recording changes", self.report())
+        self.reaction(old, "refused")
+        self.assertIn("replaced", self.report(True))
+
+    def test_a_recording_takes_no_folder_made_by_hand(self):
+        name = recorded.folder_name("highflow", 1018, 1)
+        (self.base / name).mkdir()
+        (self.base / name / "probe.txt").write_text("made by hand")
+        new = self.copy(1, 1018)
+        self.assertIn("BLOCK — the folder is taken", self.report(True))
+        self.assertTrue(compare.compare(new, self.base)[1])
+        shutil.rmtree(new)
+        self.copy(2, 1018)
+        self.assertIn("new firmware", self.report())
 
     def test_private_fields_counters_and_small_variations_do_not_add_coverage(self):
         new = self.copy()
@@ -179,6 +200,7 @@ class Compare(unittest.TestCase):
     def test_octos_hardware_word_and_output_state(self):
         # Alter the hardware word and stopped output in a copy of the OCTO from #12.
         source = recorded.FIXTURES / "octo-1020"
+        shutil.copytree(source, self.base / source.name)
         new = shutil.copytree(source, self.current / "octo-1020-2")
         info = recorded.described(new) | {"format": 2, "unit": 2, "made_with": "test"}
         (new / "device.json").write_text(json.dumps(info))
@@ -189,7 +211,7 @@ class Compare(unittest.TestCase):
                 frame[8] ^= 1
                 frame[0xb1 + 8:0xb1 + 10] = (20).to_bytes(2, "big")
                 print(json.dumps([t, frame.hex()]), file=out)
-        report = compare.compare(new)[0][-1]
+        report = compare.compare(new, self.base)[0][-1]
         self.assertIn("hardware revision", report)
         self.assertIn("sensor or output state", report)
 

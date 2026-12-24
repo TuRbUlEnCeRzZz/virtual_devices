@@ -3,6 +3,8 @@
 The pump has its own supply. Without a PWM signal, at 0 % on the OCTO, it runs at full speed.
 """
 
+from dataclasses import dataclass
+
 from devices._curve import between
 
 CURVE = ((1, 798), (2000, 800), (3000, 800), (3200, 881), (3400, 968), (3500, 1014), (3700, 1109), (4000, 1254),
@@ -12,17 +14,35 @@ POWERS, RPM = zip(*CURVE)
 FULL = RPM[-1]
 
 
-class VirtualD5:
-    SETTLES_S, RPM_PER_S = 0.4, 1100
-    current_halves = 0
+@dataclass(frozen=True)
+class Pump:
+    """What was measured on one pump: settled speed at each power, at 0 % too, and how it gets there.
+    One that runs from the controller has half milliamperes for each power."""
 
-    def __init__(self):
+    powers: tuple
+    rpm: tuple
+    unpowered: int
+    settles_s: float
+    rpm_per_s: float
+    half_ma: tuple = ()
+
+
+D5 = Pump(POWERS, RPM, FULL, 0.4, 1100)
+
+
+class VirtualD5:
+    def __init__(self, pump: Pump = D5):
+        self.pump = pump
         self.stop()
 
     def stop(self) -> None:
-        self.speed = 0.0
+        self.power = None
+        self.speed = self.current_halves = 0.0
 
     def step(self, dt_ms: int, power: int) -> None:
-        gap = (between(POWERS, RPM, power) if power else FULL) - self.speed
-        rate = max(-self.RPM_PER_S, min(self.RPM_PER_S, gap / self.SETTLES_S))
+        pump = self.pump
+        if power != self.power:
+            self.power, self.settles = power, between(pump.powers, pump.rpm, power) if power else pump.unpowered
+            self.current_halves = between(pump.powers, pump.half_ma, power) if power and pump.half_ma else 0.0
+        rate = max(-pump.rpm_per_s, min(pump.rpm_per_s, (self.settles - self.speed) / pump.settles_s))
         self.speed += rate * dt_ms / 1000

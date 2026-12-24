@@ -135,8 +135,14 @@ class Recording:
             self.config = {}
         self.features = {i: feature_body(d, data) for i, data in features.items()
                          if i not in (DISPLAY, family(self.model).names)}
+        # A status that is asked for is in status.jsonl, and a save command is never read.
+        elsewhere = {DISPLAY, family(self.model).names}
+        if d["status"]["kind"] == "feature":
+            elsewhere.add(d["status"]["id"])
+        if d["save"] and d["save"]["kind"] == "feature":
+            elsewhere.add(bytes.fromhex(d["save"]["data"])[0])
         self.missing = {i for n, kind, i, size in reports if n == d["interface"] and kind == FEATURE
-                        and i not in features and i not in (DISPLAY, family(self.model).names)}
+                        and i not in features and i not in elsewhere}
         stream = list(recorded.inputs(folder))
         self.input_ids = {data[0] for _, _, data in stream}
         frames = [data for _, key, data in stream if key is None]

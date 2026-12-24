@@ -5,6 +5,7 @@
 
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 from statistics import median
 
@@ -135,8 +136,9 @@ class RecordedDescriptors(Descriptors):
     standard_handlers = Descriptors.standard_handlers | {(0x81, GET_DESCRIPTOR): _get_class_descriptor}
 
 
-def build(folder):
-    """The model description `playback.RecordedDevice` plays."""
+def build(folder, fitted=False):
+    """The model description `playback.RecordedDevice` plays. `fitted` adds the numbers of `fit.json`, if there are any."""
+    from . import reactions
     device = described(folder)
     key, reports, stream, others = device["model"], features(folder), [], {}
     known = family(key)
@@ -155,12 +157,19 @@ def build(folder):
         "firmware_offset": device["firmware_offset"], "serial_offset": device["serial_offset"],
         "serial_size": device["serial_size"], "byteorder": device["byteorder"], "checksum": device["checksum"],
         "status": stream[0] if stream else b"", "status_feature": status["kind"] == "feature", "period_ms": status["period_ms"],
-        "stream": stream, "others": others, "counters": device["counters"],
+        "stream": stream, "others": others, "counters": device["counters"], "saved": known.saved,
         "packets": {(p["kind"], p["id"]): p["length"] for p in device["packets"]}, "feeds": known.feeds,
         "save": bytes.fromhex(save["data"]) if save else b"", "save_kinds": sorted(kinds),
         "features": {id_: data for id_, data in reports.items() if id_ not in roles.values()},
     }
     model.update({name: reports[id_] for name, id_ in roles.items()})
+    steps = reactions.read(folder)[1] if (folder / "reactions.jsonl").is_file() else []
+    model.update(own=reports, reactions=steps, befores=reactions.befores(steps, reports, model["save"]), fit=None)
+    if fitted:
+        from .fit import load
+        model["fit"] = load(folder)
+    if model["fit"]:
+        model["feeds"] = {id_: replace(feed, kept_ms=model["fit"]["sensor_kept_ms"]) for id_, feed in known.feeds.items()}
     return model
 
 

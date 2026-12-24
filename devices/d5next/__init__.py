@@ -6,7 +6,7 @@ from devices.octo.reports import SAVE_REPORT, sealed, u16
 
 def build(firmware=None):
     settings = bytearray(809)
-    pack_into(">BH", settings, 0, 3, 1)
+    pack_into(">BH", settings, 0, 3, 3)
     defaults(settings, 0x2F, 0x41, 5000, 2000)
     defaults(settings, 0x38, 0x96, 7500, 4800, flags=0)
     settings[0xED] = 160

@@ -1,6 +1,6 @@
 """Reads and writes `reactions.jsonl`: what a device did after each write of a test. `fixtures/README.md` lists the keys.
 
-`check` proves the form of the file. The player does not answer from it yet.
+`playback.RecordedDevice` answers from it, and `check` sends every write again.
 """
 
 import json
@@ -30,6 +30,27 @@ class Step:
     took: int
     read: bytes | None
     status: list
+
+    def stored(self):
+        """What the device holds afterwards: what a read gave back, else what was sent if it was taken."""
+        return self.read if self.read is not None else self.data if self.answer == "ok" else None
+
+
+def in_force(state, kind, data, own, save):
+    """The settings, names and packets in force after a write, {(kind, ID): data}. What the folder itself holds is left
+    out, and the save command changes nothing."""
+    if data is None or data == save:
+        return state
+    state = {place: old for place, old in state.items() if place != (kind, data[0])}
+    return state if kind == "feature" and data == own.get(data[0]) else state | {(kind, data[0]): data}
+
+
+def befores(steps, own, save):
+    """What was in force before each step."""
+    states = [{}]
+    for step in steps:
+        states.append(in_force(states[-1], step.kind, step.stored(), own, save))
+    return states[:-1]
 
 
 def differences(old, new):
@@ -73,12 +94,12 @@ def read(folder):
             if entry.keys() != KEYS or entry["test"] not in TESTS or entry["answer"] not in ANSWERS or entry["at"] < at:
                 raise ValueError("a key, test name, answer or time is not one of the format")
             at, write = entry["at"], entry["write"]
-            if write["kind"] == "feature":
-                data = changed(features[write["id"]], write["runs"])
-            elif write["kind"] in ("bulk", "output"):
-                data = bytes.fromhex(write["data"])
-            else:
+            if write["kind"] not in ("feature", "bulk", "output"):
                 raise ValueError(f"no write goes out as {write['kind']!r}")
+            if write["kind"] == "feature" and write["id"] in features:
+                data = changed(features[write["id"]], write["runs"])
+            else:
+                data = bytes.fromhex(write["data"])
             if data[:1] != bytes([write["id"]]):
                 raise ValueError("the packet does not start with its ID")
             back = {"same": data, "none": None}[entry["read"]] if isinstance(entry["read"], str) else changed(data, entry["read"])
@@ -98,7 +119,7 @@ def write(folder, steps, collector, day):
     lines = [{"reactions": 1, "collector": collector, "recorded": day}]
     for step in steps:
         id_ = step.data[0]
-        if step.kind == "feature":
+        if step.kind == "feature" and id_ in features:
             sent = {"kind": "feature", "id": id_, "runs": differences(body(features[id_]), body(step.data))}
         else:
             sent = {"kind": step.kind, "id": id_, "data": step.data.hex()}

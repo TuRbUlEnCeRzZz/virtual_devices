@@ -24,6 +24,7 @@ It is for people who extend the simulator's evidence, and it needs care: one too
   **If your pump or anything else you depend on is on output 8, do not run it.**
 - It writes only output 8 and the few other fields each test names, and only within the [guards](#guards).
 - It never writes the pump output. Output 7 and every other channel must equal the baseline, or nothing is sent.
+  This limit is the bench's own. [Safety](../docs/safety.md#real-devices) says where a test may go further.
 - It takes a baseline before the first write. After each test, and on any abort or signal, it [restores](#restore) the baseline.
 - Control requests are at least 200 ms apart, except the timed reads of `b6`.
 

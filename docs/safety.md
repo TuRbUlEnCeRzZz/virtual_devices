@@ -17,13 +17,13 @@ The real OCTO would then lose the software sensors the service feeds it, and a p
 - Every server binds 127.0.0.1. A QEMU guest with user networking reaches it as 10.0.2.2.
 - Stop only a process you started, by its PID. Never stop one found by its name.
 
-## The real OCTO
+## Real devices
 
-These rules match the "Devices" rules in [Coldplate's AGENTS.md](https://github.com/sknowledge1/Coldplate/blob/main/AGENTS.md).
-
-- Write to the real device only when its owner agrees. Before any write, save a baseline; afterwards restore it byte for byte.
-- Never set a minimum pump speed in a test. Never test on the output that drives a pump.
-- Never run a firmware update or a factory reset, on the real device or the virtual one.
+- Write to a real device only when its owner agrees. Before any write, save a baseline; afterwards restore it byte for byte.
+- A test may drive a pump output or set a minimum power only in the Coldplate collector, and only after the person has agreed on their own screen to what it writes. Nothing else in this repository may: no script, no bench test and no guest.
+- Ask an owner for such a test only once a released collector offers it. A collector without tests only reads.
+- Coding agents also follow [AGENTS.md](../AGENTS.md). Where it is stricter, it holds.
+- Never run a firmware update or a factory reset, on a real device or a virtual one.
 - Decline a firmware update or a factory reset the Windows software offers.
 - Alarms only on an output nothing depends on.
 
@@ -34,12 +34,14 @@ Reading is always allowed: status reports, settings reads, passive capture.
 `python3 -m recorder` gives one real device to a VM that holds no virtual one.
 It only reads the device. Settings and commands from the VM stop in the recorder's memory.
 With `--no-vm` there is no VM at all.
+The tests of the collector do not change that: the recorder never writes to a device.
 A change to the recorder must keep it that way. `tests/test_recorder.py` checks it.
 
 ## The bench
 
 `bench/octo_bench.py` writes to a real OCTO.
 Its guards keep output 7 and every other channel at the baseline, and read the settings again before each write.
+These limits stay, whatever another program may do: the bench never tests a pump output.
 It assumes the pump is on output 7 and output 8 is unused. If your pump or anything you depend on is on output 8, do not run it.
 Read [the bench guards](../bench/README.md#guards) and [running it on the real OCTO](../bench/README.md#on-the-real-octo) first.
 Run it against the virtual OCTO in a guest first ([against the virtual OCTO](../bench/README.md#against-the-virtual-octo)).

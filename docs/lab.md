@@ -45,9 +45,22 @@ python3 -m virtual_devices check fixtures/octo-1020 fixtures/vision-1018
 
 It checks the form of every file and the serial placeholder in every status report. Then it plays the
 folder on a simulated clock, asks for every descriptor and report, listens to the status for two rounds,
-sends the recorded writes, and compares each answer with the files. It prints how much it checked and
+sends the recorded writes, and compares each answer with the files. If the folder has reactions, every write goes out
+again at its recorded time, and the reports that follow are compared too. It prints how much it checked and
 ends with 1 if anything differs. It also takes a file from `setups/`.
 The unit tests run it for every recording and setup, so a pull request with a new folder is checked too.
+
+## Writes nobody recorded
+
+A recorded device keeps a write it has no recording of, and its readings stay as they are. If its folder has a
+`fit.json`, `--fitted` lets the outputs follow:
+
+```sh
+python3 -m virtual_devices serve octo:1020 --fitted --usbredir 4000
+```
+
+Their power, speed and current are then **modelled**, not recorded. `"fitted": true` in the printed JSON names the devices.
+[Fitted numbers](models.md#fitted-numbers) says where they come from and how far they are off. No folder has a `fit.json` yet.
 
 ## Connecting
 

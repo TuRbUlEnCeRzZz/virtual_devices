@@ -1,7 +1,15 @@
 # Record your device
 
 This page shows how to make a virtual copy of an Aqua Computer device you own, and how to send it here as a pull request.
-Check [what would help](coverage.md#what-would-help) first. You need Linux and the device on USB. Choose one of two ways:
+Check [what would help](coverage.md#what-would-help) first. You need Linux and the device on USB.
+
+**No room for a virtual machine, or no Linux?** Take the
+[Coldplate Device Collector](https://github.com/sknowledge1/Coldplate/blob/main/collect_devices/README.md),
+version 0.6.0 or newer. It is one download without Python. On Linux it can also test how a device reacts, after a yes for
+that device. Such a test changes settings and puts them back. The recorder never writes to a device, so a run of the
+collector helps after it too.
+
+This page is about the recorder. Choose one of two ways:
 
 | Command | What you get | What it takes |
 |---|---|---|
@@ -92,7 +100,9 @@ The selected recording folders and the generated [coverage catalogue](coverage.m
 - `device.json` lists each place that was replaced and what is missing.
 
 Nobody knows yet what every byte means. `local/recorder/names.txt` lists the texts that are still in the
-files. It finds words of three letters or more in Latin, Greek and Cyrillic script. Hide one with:
+files. It finds most words of three letters or more in Latin, Greek and Cyrillic script. A short one with
+several accented letters, such as `Łódź` or `été`, can be missing, so look through the files for your own names
+too. Hide one with:
 
 ```sh
 python3 -m recorder pack --hide "that text"
@@ -114,7 +124,7 @@ A name that was already public may stay readable on GitHub, so look before the f
 
 Give it this page. These rules keep it cheap and safe:
 
-- Ask the person which of the two ways they want.
+- Ask the person which of the two ways they want, or whether they take the collector instead. Its questions and every yes in it are theirs.
 - Run `python3 -m recorder` in the background. It ends by itself when it is done or needs a person, and prints about 20 lines in all. If your tool tells you when a command ends, do not look before. Else run `python3 -m recorder status` every 15 minutes at most.
 - When it stops, do what it says and run it again. Show the person the points to agree to, and wait for their answer before `--agree`.
 - Leave commands with `sudo` to the person.

@@ -27,8 +27,10 @@ The rules of Coldplate's `AGENTS.md` under "Devices" hold here too:
 
 - Write to the real device only when asked. Before any write, save a
   baseline; afterwards restore it byte for byte.
-- Never set a minimum pump speed in a test. Never test on the output that
-  drives a pump.
+- A test may drive a pump output or set a minimum power only in Coldplate's
+  device collector, and only after the person agreed on their own screen.
+  Never start such a test yourself, and never do it with the bench, a
+  script or a guest.
 - Never run a firmware update or a factory reset, on the real device or
   the virtual one. Decline one the Windows software offers.
 - Alarms only on an output nothing depends on.

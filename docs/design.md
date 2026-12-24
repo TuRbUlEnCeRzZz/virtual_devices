@@ -23,7 +23,7 @@ Coldplate's earlier fake OCTO, [audited in the specs](spec/existing-fake.md), is
 
 ```text
 virtual_devices/
-  __main__.py     list, serve, check, ctl, verify
+  __main__.py     list, serve, check, fit, ctl, verify
   lab.py          ports, control sockets and lifetime for a set of devices
   setups.py       devices that are served together
   models.py       synthetic descriptors, report routing and storage
@@ -32,6 +32,8 @@ virtual_devices/
   playback.py     RecordedDevice: plays it
   reactions.py    reads and writes reactions.jsonl
   check.py        compares a recording with what the player answers
+  outputs.py      where the outputs are in an OCTO, QUADRO and D5 NEXT, and the measured OCTO as a model of them
+  fit.py          finds that model's numbers in a recording
   contracts.py    independent checks against Coldplate definitions
   clock.py        Clock, ManualClock, RealClock, Timer
   descriptors.py  Setup, Reply, UsbState, Descriptors: every EP0 answer but HID reports
@@ -833,6 +835,8 @@ modules agree. Each is **assumed** in [Fidelity](fidelity.md).
 | `memory.py` | `test_memory.py` |
 | `firmware.py`, `plant.py` | `test_firmware.py`, `test_plant.py` |
 | `readout.py`, `devices/virtual_fan/`, `devices/virtual_d5/` | `test_attached.py` |
+| `reactions.py`, `playback.py`, `check.py` | `test_reactions.py`, `test_playback.py`, `test_check.py` |
+| `fit.py`, `outputs.py` | `test_fit.py` |
 | `device.py`, `control.py`, `__main__.py` | `test_device.py`, `test_control.py` |
 | `usbip.py` | `test_usbip.py` |
 | `usbredir.py` | `test_usbredir.py` |
