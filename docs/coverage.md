@@ -35,11 +35,11 @@ to writes. A dash means there is no such evidence in this recording.
 | [D5 NEXT](../fixtures/d5next-1027/) | 1027 | 1 | 121 | 809 B | 45 | 378 | 278 | — |
 | [D5 NEXT](../fixtures/d5next-1027-2/) | 1027 | 2 | 120 | 809 B | 45 | 379 | 278 | — |
 | [D5 NEXT](../fixtures/d5next-1027-3/) | 1027 | 3 | 120 | 809 B | — | — | — | — |
-| [high flow NEXT](../fixtures/highflow-1017/) | 1017 | 1 | 120 | 682 B | — | — | — | — |
+| [high flow NEXT](../fixtures/highflow-1017/) | 1017 | 1 | 120 | 682 B | — | — | — | 15 |
 | [high flow NEXT](../fixtures/highflow-1017-2/) | 1017 | 2 | 121 | 682 B | — | — | — | — |
 | [LEAKSHIELD](../fixtures/leakshield-1022/) | 1022 | 1 | 241 | 750 B | — | — | — | — |
 | [LEAKSHIELD](../fixtures/leakshield-1022-2/) | 1022 | 2 | 240 | 750 B | — | — | — | — |
-| [OCTO](../fixtures/octo-1020/) | 1020 | 1 | 121 | 1631 B | — | — | — | — |
+| [OCTO](../fixtures/octo-1020/) | 1020 | 1 | 121 | 1631 B | — | — | — | 51 |
 | [VISION](../fixtures/vision-1018/) | 1018 | 1 | 241 | 989 B | — | — | — | — |
 
 ## Earlier OCTO evidence
@@ -127,6 +127,8 @@ Status ID 0x01. Feature reports 0x03.
 - External probe — absent
 - Quality — 100 %
 
+Recorded reaction tests include flow, limits, name, offset, restore, store.
+
 ### high flow NEXT 1017 · unit 2
 
 Median interval 1009 ms. Observed intervals 524–1013 ms.
@@ -203,6 +205,8 @@ Status ID 0x01. Feature reports 0x03.
 - Output 6 — 723–725 rpm
 - Output 7 — 573–575 rpm
 - Output 8 — 4817–4819 rpm
+
+Recorded reaction tests include drives, expiry, range, restore, steps, store.
 
 ### VISION 1018 · unit 1
 
