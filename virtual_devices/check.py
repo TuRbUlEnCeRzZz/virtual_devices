@@ -205,6 +205,10 @@ def descriptors(folder, virtual, found):
         bos, data = (folder / "bos.bin").read_bytes(), (folder / "msos20.bin").read_bytes()
         code = bos[bos.index(recorded.CAPABILITY_20) + 22]
         found.of("descriptors", ask(virtual, 0xC0, code, 0, 7, len(data)).data == data, "the virtual device gives another Microsoft descriptor")
+    gaps = {gap["what"] for gap in recorded.described(folder)["missing"]}
+    for number, (_, data) in virtual.descriptors.hids.items():
+        name = f"hid-report-descriptor-{number}.bin"
+        found.of("descriptors", data is not None or name in gaps, f"{name} is not there, and device.json does not say why")
     walk = list(virtual.descriptors._walk())
     found.of("descriptors", sum(part[1] == INTERFACE for part in walk) == raw[18 + 4], "the USB descriptors are not whole")
 

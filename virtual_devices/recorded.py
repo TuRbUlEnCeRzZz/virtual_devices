@@ -109,7 +109,10 @@ class RecordedDescriptors(Descriptors):
         for part in self._walk():
             number = part[2] if part[1] == INTERFACE else number
             if part[1] == HID:
-                self.hids[number] = part, (folder / f"hid-report-descriptor-{number}.bin").read_bytes()
+                path = folder / f"hid-report-descriptor-{number}.bin"
+                # Windows keeps those of keyboards and mice to itself. Without one the request stalls.
+                absent = number != self.hid_interface and not path.is_file()
+                self.hids[number] = part, None if absent else path.read_bytes()
         self.hid, self.report = self.hids[self.hid_interface]
         self.bos, self.msos20 = (path.read_bytes() if path.is_file() else None
                                  for path in (folder / "bos.bin", folder / "msos20.bin"))

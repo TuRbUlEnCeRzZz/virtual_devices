@@ -130,6 +130,37 @@ class Copy(unittest.TestCase):
                 check(self.folder)
 
 
+class KeptBack(unittest.TestCase):
+    """A copy of the recorded VISION without the report descriptor of its keyboard, as the collector leaves it on Windows."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name) / "vision-1018"
+        shutil.copytree(FIXTURES / "vision-1018", self.folder)
+
+    def without(self, number, *missing):
+        name = f"hid-report-descriptor-{number}.bin"
+        (self.folder / name).unlink()
+        gaps = [{"what": what.format(name), "why": "Windows does not give it out"} for what in missing]
+        (self.folder / "device.json").write_text(json.dumps(
+            recorded.described(self.folder) | {"format": 2, "made_with": "a test", "missing": gaps}))
+
+    def test_a_descriptor_windows_keeps_back_does_not_stop_the_device(self):
+        self.without(1, "{}")
+        check(self.folder)
+
+    def test_a_missing_descriptor_has_to_be_listed(self):
+        self.without(1)
+        with self.assertRaisesRegex(ValueError, "hid-report-descriptor-1.bin is not there, and device.json does not say why"):
+            check(self.folder)
+
+    def test_the_interface_with_the_reports_needs_its_descriptor(self):
+        self.without(0, "{}")
+        with self.assertRaisesRegex(ValueError, "FileNotFoundError"):
+            check(self.folder)
+
+
 class Setup(unittest.TestCase):
     def test_a_persons_run_is_served_together(self):
         with tempfile.TemporaryDirectory() as folder:

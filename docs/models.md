@@ -80,6 +80,7 @@ made by [the recorder or the collector](recording.md). `serve <model>:<firmware>
 | What a guest gets | Evidence |
 |---|---|
 | Descriptors, settings and every other recorded report | **Seen** on that unit |
+| A keyboard or mouse interface whose report descriptor Windows did not give out, as on the aquaero, stalls that request | The descriptor is **open**, the stall **assumed** |
 | Status reports on the endpoint its descriptors give: high flow NEXT and OCTO `0x83`, VISION `0x81` | **Seen** |
 | The time between them: the median of the recording, such as 500 ms for the VISION and 1010 ms for the OCTO | **Measured** |
 | After the last recorded report the first one follows again | **Assumed** |
