@@ -32,7 +32,7 @@
     {"what":"hid-report-descriptor-0.bin","why":"Windows does not give it out"},
     {"what":"hid-report-descriptor-1.bin","why":"Windows does not give it out"},
     {"what":"original hid-report-descriptor-2.bin","why":"Windows hides it, so the file is rebuilt from what Windows shows, with the right length"},
-    {"what":"a steady feature 0x08","why":"two reads differed, the last one is kept"},
+    {"what":"feature 0x08","why":"picture"},
     {"what":"pages.jsonl: dialogs, menus and choices","why":"opening them could change a setting"},
     {"what":"pages.jsonl: other entries of sensorView in Sensors","why":"only the entry the software showed was read"},
     {"what":"pages.jsonl: other entries of virtualsensorView in Sensors","why":"only the entry the software showed was read"},
