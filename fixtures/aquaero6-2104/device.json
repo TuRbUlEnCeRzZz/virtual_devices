@@ -1,0 +1,60 @@
+{
+  "format": 2,
+  "name": "aquaero",
+  "model": "aquaero6",
+  "product": 61441,
+  "firmware": 2104,
+  "unit": 1,
+  "interface": 2,
+  "reports": {"2":[[1,1,903],[1,3,8],[1,12,1038],[2,4,2114],[2,6,7],[2,7,17],[2,9,1038],[2,10,28],[3,8,2113],[3,11,2707]]},
+  "byteorder": "big",
+  "firmware_offset": 11,
+  "serial_offset": 7,
+  "serial_size": 4,
+  "status": {"id":1,"kind":"input","period_ms":1000},
+  "settings": 11,
+  "names": null,
+  "save": null,
+  "save_kind": "output",
+  "checksum": "none",
+  "counters": [
+    {"offset":1,"size":4,"step_ms":1000},
+    {"offset":17,"size":4,"step_ms":1000},
+    {"offset":21,"size":4,"step_ms":1000}
+  ],
+  "packets": [
+    {"id":7,"kind":"output","length":17}
+  ],
+  "changed": [
+    {"length":212,"offset":7,"report":[3,11],"why":"unexplained"},
+    {"length":24,"offset":499,"report":[3,11],"why":"unexplained"},
+    {"length":512,"offset":764,"report":[3,11],"why":"unexplained"},
+    {"length":2,"offset":1450,"report":[3,11],"why":"unexplained"},
+    {"length":2,"offset":1466,"report":[3,11],"why":"unexplained"},
+    {"length":2,"offset":1482,"report":[3,11],"why":"unexplained"},
+    {"length":2,"offset":1498,"report":[3,11],"why":"unexplained"},
+    {"length":2,"offset":1514,"report":[3,11],"why":"unexplained"},
+    {"length":2,"offset":1530,"report":[3,11],"why":"unexplained"},
+    {"length":2,"offset":1546,"report":[3,11],"why":"unexplained"},
+    {"length":2,"offset":1562,"report":[3,11],"why":"unexplained"},
+    {"length":871,"offset":1836,"report":[3,11],"why":"unexplained"},
+    {"length":4,"offset":7,"report":[1,1],"why":"serial"},
+    {"length":76,"offset":25,"report":[1,1],"why":"unexplained"},
+    {"length":36,"offset":213,"report":[1,1],"why":"unexplained"},
+    {"length":82,"offset":277,"report":[1,1],"why":"unexplained"},
+    {"length":24,"offset":551,"report":[1,1],"why":"unexplained"},
+    {"length":148,"offset":587,"report":[1,1],"why":"unexplained"},
+    {"length":97,"offset":799,"report":[1,1],"why":"unexplained"}
+  ],
+  "missing": [
+    {"what":"hid-report-descriptor-0.bin","why":"Windows does not give it out"},
+    {"what":"hid-report-descriptor-1.bin","why":"Windows does not give it out"},
+    {"what":"original hid-report-descriptor-2.bin","why":"Windows hides it, so the file is rebuilt from what Windows shows, with the right length"},
+    {"what":"a steady feature 0x08","why":"two reads differed, the last one is kept"},
+    {"what":"feature 0x08","why":"unexplained"}
+  ],
+  "software": "",
+  "recorded": "2026-12-24",
+  "statuses": 120,
+  "made_with": "collector 0.6.1 windows"
+}
